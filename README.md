@@ -50,6 +50,7 @@ This repo is dedicated to including all the practical exercises done during the 
 - Rebuild MAS topology
 - Prompt caching
 - Human-in-the-loop mechanism
+- Model routing with LiteLLM
 
 ## Contact me:
 - [LinkedIn](https://www.linkedin.com/in/pedrocrespo94/)

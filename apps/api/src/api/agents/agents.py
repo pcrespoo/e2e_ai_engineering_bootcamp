@@ -1,6 +1,7 @@
 from langsmith import traceable, get_current_run_tree
 from langchain_core.messages import SystemMessage, convert_to_openai_messages, AIMessage
 from langchain_openai import ChatOpenAI
+from langchain_litellm import ChatLiteLLM
 from pydantic import BaseModel, Field
 from typing import List
 from api.agents.utils.prompt_management import prompt_template_config
@@ -35,27 +36,38 @@ class Plan(BaseModel):
         "ls_model": "gpt-5.4-mini"
     }
 )
-def product_qna_agent(state) -> dict:
-    template = prompt_template_config('api/agents/prompts/qa_agent.yml', 'qa_agent')
-    prompt = template.render()
+def product_qna_agent(state, models=["openai/gpt-5.4-mini", "groq/qwen/qwen3.6-27b"]) -> dict:
+    prompts = {}
+    for model in models:
+        template = prompt_template_config('api/agents/prompts/qa_agent.yml', model)
+        prompts[model] = template.render()
+    
+    for model in models:
+        try:
+            
+            llm = ChatLiteLLM(
+                model=model,
+                reasoning_effort = "medium",
+                use_responses_api=True,
+            )
 
-    llm = ChatOpenAI(
-        model="gpt-5.4-mini",
-        reasoning_effort = "low",
-        use_responses_api=True,
-    )
+            llm_with_tools = llm.bind_tools(
+                [get_formatted_item_context, get_formatted_reviews_context, FinalQnAAgentResponse],
+                tool_choice="required"
+            )
 
-    llm_with_tools = llm.bind_tools(
-        [get_formatted_item_context, get_formatted_reviews_context, FinalQnAAgentResponse],
-        tool_choice="required"
-    )
+            response = llm_with_tools.invoke(
+                [
+                    SystemMessage(content=prompts[model]),
+                    *state.messages
+                ]
+            )
 
-    response = llm_with_tools.invoke(
-        [
-            SystemMessage(content=prompt),
-            *state.messages
-        ]
-    )
+            break
+
+        except Exception as e:
+            print(f"Error with {model}: {e}")
+            continue
 
     postprocessed_response = postprocess_response(response, "FinalQnAAgentResponse", "product_qna_agent")
     final_answer = postprocessed_response.get("final_answer")
@@ -81,28 +93,39 @@ def product_qna_agent(state) -> dict:
         "ls_model": "gpt-5.4-mini"
     }
 )
-def shopping_cart_agent(state) -> dict:
-    template = prompt_template_config('api/agents/prompts/shopping_cart_agent.yml', 'shopping_cart_agent')
-    prompt = template.render(user_id=state.user_id, cart_id=state.cart_id)
+def shopping_cart_agent(state, models=["openai/gpt-5.4-mini", "groq/qwen/qwen3.6-27b"]) -> dict:
+    prompts = {}
+    for model in models:
+        template = prompt_template_config('api/agents/prompts/shopping_cart_agent.yml', model)
+        prompts[model] = template.render(user_id=state.user_id, cart_id=state.cart_id)
+    
+    for model in models:
+        try:
+            
+            llm = ChatLiteLLM(
+                model=model,
+                reasoning_effort = "medium",
+                use_responses_api=True,
+            )
 
-    llm = ChatOpenAI(
-        model="gpt-5.4-mini",
-        reasoning_effort = "low",
-        use_responses_api=True,
-    )
+            llm_with_tools = llm.bind_tools(
+                [add_to_shopping_cart, remove_from_cart, get_shopping_cart, FinalAgentResponse],
+                tool_choice="required"
+            )
 
-    llm_with_tools = llm.bind_tools(
-        [add_to_shopping_cart, remove_from_cart, get_shopping_cart, FinalAgentResponse],
-        tool_choice="required"
-    )
+            response = llm_with_tools.invoke(
+                [
+                    SystemMessage(content=prompts[model]),
+                    AIMessage(content=state.coordinator_agent.next_agent_task),
+                    *state.shopping_cart_agent.messages
+                ]
+            )
 
-    response = llm_with_tools.invoke(
-        [
-            SystemMessage(content=prompt),
-            AIMessage(content=state.coordinator_agent.next_agent_task),
-            *state.shopping_cart_agent.messages
-        ]
-    )
+            break
+
+        except Exception as e:
+            print(f"Error with {model}: {e}")
+            continue
 
     postprocessed_response = postprocess_response(response, "FinalAgentResponse", "shopping_cart_agent")
     final_answer = postprocessed_response.get("final_answer")
@@ -127,28 +150,39 @@ def shopping_cart_agent(state) -> dict:
         "ls_model": "gpt-5.4-mini"
     }
 )
-def warehouse_manager_agent(state) -> dict:
-    template = prompt_template_config('api/agents/prompts/warehouse_manager_agent.yml', 'warehouse_manager_agent')
-    prompt = template.render()
+def warehouse_manager_agent(state, models=["openai/gpt-5.4-mini", "groq/qwen/qwen3.6-27b"]) -> dict:
+    prompts = {}
+    for model in models:
+        template = prompt_template_config('api/agents/prompts/warehouse_manager_agent.yml', model)
+        prompts[model] = template.render()
+    
+    for model in models:
+        try:
+            
+            llm = ChatLiteLLM(
+                model=model,
+                reasoning_effort = "medium",
+                use_responses_api=True,
+            )
 
-    llm = ChatOpenAI(
-        model="gpt-5.4-mini",
-        reasoning_effort = "low",
-        use_responses_api=True,
-    )
+            llm_with_tools = llm.bind_tools(
+                [check_warehouse_availability, reserve_warehouse_items, FinalAgentResponse],
+                tool_choice="required"
+            )
 
-    llm_with_tools = llm.bind_tools(
-        [check_warehouse_availability, reserve_warehouse_items, FinalAgentResponse],
-        tool_choice="required"
-    )
+            response = llm_with_tools.invoke(
+                [
+                    SystemMessage(content=prompts[model]),
+                    AIMessage(content=state.coordinator_agent.next_agent_task),
+                    *state.warehouse_manager_agent.messages
+                ]
+            )
 
-    response = llm_with_tools.invoke(
-        [
-            SystemMessage(content=prompt),
-            AIMessage(content=state.coordinator_agent.next_agent_task),
-            *state.warehouse_manager_agent.messages
-        ]
-    )
+            break
+
+        except Exception as e:
+            print(f"Error with {model}: {e}")
+            continue
 
     postprocessed_response = postprocess_response(response, "FinalAgentResponse", "warehouse_manager_agent")
     final_answer = postprocessed_response.get("final_answer")
@@ -173,27 +207,38 @@ def warehouse_manager_agent(state) -> dict:
         "ls_model": "gpt-5.4-mini"
     }
 )
-def coordinator_agent(state) -> dict:
-    template = prompt_template_config('api/agents/prompts/coordinator_agent.yml', 'coordinator_agent')
-    prompt = template.render()
+def coordinator_agent(state, models=["openai/gpt-5.4-mini", "groq/qwen/qwen3.6-27b"]) -> dict:
+    prompts = {}
+    for model in models:
+        template = prompt_template_config('api/agents/prompts/coordinator_agent.yml', model)
+        prompts[model] = template.render()
+    
+    for model in models:
+        try:
+            
+            llm = ChatLiteLLM(
+                model=model,
+                reasoning_effort = "medium",
+                use_responses_api=True,
+            )
 
-    llm = ChatOpenAI(
-        model="gpt-5.4-mini",
-        reasoning_effort = "medium",
-        use_responses_api=True,
-    )
+            llm_with_tools = llm.bind_tools(
+                [FinalAgentResponse, Plan],
+                tool_choice="required"
+            )
 
-    llm_with_tools = llm.bind_tools(
-        [FinalAgentResponse, Plan],
-        tool_choice="required"
-    )
+            response = llm_with_tools.invoke(
+                [
+                    SystemMessage(content=prompts[model]),
+                    *state.messages
+                ]
+            )
 
-    response = llm_with_tools.invoke(
-        [
-            SystemMessage(content=prompt),
-            *state.messages #this lets the model reference the previous messages (the history)
-        ]
-    )
+            break
+
+        except Exception as e:
+            print(f"Error with {model}: {e}")
+            continue
 
     current_run = get_current_run_tree()
     if current_run:
